@@ -159,6 +159,7 @@ The `identity_verifications` collection manages sensitive government identity da
 | `reviewNote` | `string` | `string \| null` | Yes | `null` | Compliance officer notes during dispute resolution. |
 | `submittedAt` | `date` | `Date` | No | Now | Timestamp of user KYC submission. |
 | `verifiedAt` | `date` | `Date \| null` | Yes | `null` | Timestamp of final verification approval. |
+| `supersededAt` | `date` | `Date \| null` | Yes | `null` | Timestamp when a verified `MINOR_GUARDIAN` record is detached after the user upgrades to `ADULT_SELF`. |
 | `createdAt` | `date` | `Date` | No | Auto | Mongoose timestamps. |
 | `updatedAt` | `date` | `Date` | No | Auto | Mongoose timestamps. |
 
@@ -233,6 +234,9 @@ The `listings` collection is the primary commercial entity, encapsulating produc
 | `soldToBuyerId` | `ObjectId`| `Types.ObjectId \| null` | Yes | `null` | Ref: `users._id`. Final purchaser of the listing. |
 | `soldAt` | `date` | `Date \| null` | Yes | `null` | Timestamp when seller marked the deal as completed. |
 | `dealConfirmedByBuyer` | `bool`| `boolean` | No | `false` | Buyer confirmation flag that unlocks review submission privileges (`FR-MOD-01`). |
+| `pendingRevision` | `object` | `Record<string, any> \| null` | Yes | `null` | Buffered major edits (`title`, `price`, `images`, `categoryId`) awaiting automated/manual re-moderation (`FR-LST-03`). |
+| `moderationEscalatedAt` | `date` | `Date \| null` | Yes | `null` | Timestamp when re-moderation escalated to the human admin queue. |
+| `expiryWarnedAt` | `date` | `Date \| null` | Yes | `null` | Timestamp when Day-27 expiry reminder notification was dispatched. |
 | `expiresAt` | `date` | `Date` | No | `createdAt + 30d`| Auto-calculated expiration date. Processed by background cleanup job. |
 | `deletedAt` | `date` | `Date \| null` | Yes | `null` | Soft-delete timestamp. Frees seller's active quota slot immediately. |
 | `__v` | `int` | `number` | No | `0` | Internal Mongoose version key used for Optimistic Concurrency Control during offer acceptance. |
@@ -269,7 +273,8 @@ The `listing_images` collection maintains deep file processing records, compress
 | Field Name | BSON Type | TypeScript Type | Nullable | Default | Constraints & Description |
 |:---|:---:|:---:|:---:|:---:|:---|
 | `_id` | `ObjectId` | `Types.ObjectId` | No | Auto | Primary Key. |
-| `listingId` | `ObjectId` | `Types.ObjectId` | No | None | Ref: `listings._id`. Foreign Key. Indexed. |
+| `listingId` | `ObjectId` | `Types.ObjectId \| null` | Yes | `null` | Ref: `listings._id`. Nullable while photo is an uploaded orphan prior to listing publish (`B10`). |
+| `uploadedBy` | `ObjectId` | `Types.ObjectId` | No | None | Ref: `users._id`. Uploading seller account; enforces image ownership checks on publish/edit. |
 | `r2Key` | `string` | `string` | No | None | Cloudflare R2 bucket path e.g., `listings/{listingId}/image_{uuid}.webp`. Unique index. |
 | `cdnUrl` | `string` | `string` | No | None | Public Cloudflare CDN URL. |
 | `sortOrder` | `int` | `number` | No | `0` | Image display order (`0` to `9`). Max 10 images per listing. |

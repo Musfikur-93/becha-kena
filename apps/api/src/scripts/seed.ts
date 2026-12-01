@@ -38,6 +38,7 @@ const ELECTRONICS_ATTRS: ICategoryAttribute[] = [
     options: ['2GB', '4GB', '6GB', '8GB', '12GB', '16GB'],
     required: false
   },
+  { key: 'batteryHealth', label: 'Battery Health (%)', type: 'number', required: false },
   { key: 'imeiLast4Digits', label: 'IMEI (Last 4 Digits)', type: 'text', required: false }
 ];
 

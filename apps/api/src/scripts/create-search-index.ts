@@ -1,46 +1,111 @@
 import 'dotenv/config';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import mongoose from 'mongoose';
-
-import { config } from '../config/env.js';
 import { connectMongo, disconnectMongo } from '../config/mongo.js';
+import { Listing } from '../models/index.js';
 import { logger } from '../utils/logger.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+export const LISTING_ATLAS_SEARCH_INDEX_NAME = 'listing_search_v1';
+
+export const LISTING_ATLAS_SEARCH_DEFINITION = {
+  mappings: {
+    dynamic: false,
+    fields: {
+      title: {
+        type: 'string',
+        analyzer: 'lucene.standard',
+        multi: {
+          autocomplete: {
+            type: 'autocomplete',
+            tokenization: 'edgeGram',
+            minGrams: 2,
+            maxGrams: 15
+          }
+        }
+      },
+      description: {
+        type: 'string',
+        analyzer: 'lucene.standard'
+      },
+      categoryId: {
+        type: 'objectId'
+      },
+      condition: {
+        type: 'token'
+      },
+      status: {
+        type: 'token'
+      },
+      price: {
+        type: 'number',
+        facet: true
+      },
+      createdAt: {
+        type: 'date'
+      },
+      location: {
+        type: 'geo'
+      },
+      address: {
+        type: 'document',
+        fields: {
+          division: { type: 'token' },
+          district: { type: 'token' },
+          thana: { type: 'token' }
+        }
+      },
+      attributes: {
+        type: 'document',
+        dynamic: true
+      }
+    }
+  }
+} as const;
+
+export async function ensureListingAtlasSearchIndex(): Promise<void> {
+  try {
+    const existing = await Listing.collection
+      .listSearchIndexes(LISTING_ATLAS_SEARCH_INDEX_NAME)
+      .toArray();
+
+    if (existing.length > 0) {
+      await Listing.collection.updateSearchIndex(
+        LISTING_ATLAS_SEARCH_INDEX_NAME,
+        LISTING_ATLAS_SEARCH_DEFINITION
+      );
+      logger.info(
+        { index: LISTING_ATLAS_SEARCH_INDEX_NAME },
+        'Updated existing MongoDB Atlas Search index'
+      );
+    } else {
+      await Listing.collection.createSearchIndex({
+        name: LISTING_ATLAS_SEARCH_INDEX_NAME,
+        definition: LISTING_ATLAS_SEARCH_DEFINITION
+      });
+      logger.info(
+        { index: LISTING_ATLAS_SEARCH_INDEX_NAME },
+        'Created MongoDB Atlas Search index'
+      );
+    }
+  } catch (err) {
+    logger.warn(
+      { err, index: LISTING_ATLAS_SEARCH_INDEX_NAME },
+      'Atlas Search index management is not supported on non-Atlas MongoDB instances; skipping'
+    );
+  }
+}
 
 async function main(): Promise<void> {
-  if (config.SEARCH_PROVIDER !== 'atlas') {
-    logger.info('SEARCH_PROVIDER is not "atlas"; skipping Atlas Search index creation.');
-    return;
-  }
-
   await connectMongo();
   try {
-    const db = mongoose.connection.db;
-    if (!db) throw new Error('Database handle not connected');
-
-    const raw = fs.readFileSync(path.join(__dirname, 'atlas-search-index.json'), 'utf-8');
-    const spec = JSON.parse(raw) as { name: string; definition: Record<string, unknown> };
-
-    const collection = db.collection('listings');
-    const existing = await collection.listSearchIndexes(spec.name).toArray();
-    if (existing.length === 0) {
-      await collection.createSearchIndex(spec);
-      logger.info({ indexName: spec.name }, 'Created MongoDB Atlas Search index');
-    } else {
-      await collection.updateSearchIndex(spec.name, spec.definition);
-      logger.info({ indexName: spec.name }, 'Updated MongoDB Atlas Search index');
-    }
+    await ensureListingAtlasSearchIndex();
   } finally {
     await disconnectMongo();
   }
 }
 
-main().catch((err) => {
-  logger.error({ err }, 'Atlas Search index creation failed');
-  process.exit(1);
-});
+if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+  main().catch((err) => {
+    logger.error({ err }, 'Atlas Search index script failed');
+    process.exit(1);
+  });
+}

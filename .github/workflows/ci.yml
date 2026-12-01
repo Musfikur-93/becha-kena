@@ -8,6 +8,7 @@ on:
 
 jobs:
   verify:
+    name: Lint, Typecheck, OpenAPI Parity & Unit/Integration Tests
     runs-on: ubuntu-latest
 
     services:
@@ -39,13 +40,111 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build shared schemas & verify OpenAPI 3.1 drift
+        run: |
+          pnpm --filter @becha-kena/shared build
+          pnpm --filter @becha-kena/api openapi
+          git diff --exit-code openapi.json
+
       - name: Lint
         run: pnpm lint
 
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Run unit & integration tests
         run: pnpm test
         env:
           REDIS_URL: redis://localhost:6379
+
+  e2e:
+    name: End-to-End Marketplace Flows (1-7)
+    runs-on: ubuntu-latest
+    needs: verify
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @becha-kena/shared build
+
+      - name: Run E2E marketplace flows (Flows 1-7 + Zero-PII log audit)
+        run: pnpm --filter @becha-kena/api test:e2e
+        env:
+          REDIS_URL: redis://localhost:6379
+
+  release-artifacts:
+    name: Production Docker Build & DB Schema Sync
+    runs-on: ubuntu-latest
+    needs: [verify, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production API/Worker Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: bechakena-api:${{ github.sha }}
+
+      - name: Smoke-verify compiled Worker entrypoint in image
+        run: docker run --rm bechakena-api:${{ github.sha }} node --check dist/worker.js
+
+      - name: Sync production MongoDB indexes, $jsonSchema validators & Atlas Search index
+        if: env.PROD_MONGODB_URI != ''
+        env:
+          PROD_MONGODB_URI: ${{ secrets.PROD_MONGODB_URI }}
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.4 --activate
+          pnpm install --frozen-lockfile
+          pnpm --filter @becha-kena/shared build
+          MONGODB_URI="$PROD_MONGODB_URI" pnpm --filter @becha-kena/api db:indexes
+          MONGODB_URI="$PROD_MONGODB_URI" pnpm --filter @becha-kena/api db:validators
+          MONGODB_URI="$PROD_MONGODB_URI" pnpm --filter @becha-kena/api db:search-index

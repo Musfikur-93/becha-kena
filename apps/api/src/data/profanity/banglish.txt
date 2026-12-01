@@ -1,0 +1,18 @@
+# Word-boundary Banglish phonetic profanity dictionary (case-insensitive)
+bainchod
+baler
+bokachoda
+choda
+chuda
+chudna
+harami
+haramjada
+khanki
+khankir
+kuttarbaccha
+madarchod
+magi
+magir
+sala
+shala
+suorerbaccha

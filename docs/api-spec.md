@@ -146,6 +146,9 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
 | 8 | **Users** | `PATCH` | `/api/v1/users/me` | `AUTH: USER` | `users` | `VAL`, `FR-AUTH-02` |
 | 9 | **Users** | `GET` | `/api/v1/users/:id/public-profile` | `PUBLIC` | `users`, `listings` | `B-03` |
 | 10 | **Users** | `DELETE` | `/api/v1/users/me` | `AUTH: USER` | `users`, `listings`, `chat_threads` | `FR-AUTH-04` |
+| 10b | **Notifications** | `GET` | `/api/v1/notifications` | `AUTH: USER` | `notifications` | `PRD §6`, `D-05` |
+| 10c | **Notifications** | `PATCH` | `/api/v1/notifications/:id/read` | `AUTH: USER` | `notifications` | `PRD §6`, `D-05` |
+| 10d | **Notifications** | `POST` | `/api/v1/notifications/read-all` | `AUTH: USER` | `notifications` | `PRD §6`, `D-05` |
 | 11 | **e-KYC** | `POST` | `/api/v1/kyc/upload-urls` | `AUTH: USER` | Cloudflare R2 (Private) | `FR-KYC-04` |
 | 12 | **e-KYC** | `POST` | `/api/v1/kyc/submit` | `AUTH: USER` | `identity_verifications`, `users` | `FR-KYC-01..03` |
 | 13 | **e-KYC** | `GET` | `/api/v1/kyc/status` | `AUTH: USER` | `identity_verifications` | `S-02` |
@@ -174,7 +177,8 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
 | 36 | **Reviews** | `PATCH` | `/api/v1/reviews/:id` | `AUTH: USER` | `reviews` | `FR-MOD-01` |
 | 37 | **Reviews** | `GET` | `/api/v1/users/:id/reviews` | `PUBLIC` | `reviews` | `B-03` |
 | 38 | **Safety** | `POST` | `/api/v1/reports` | `AUTH: USER` | `reports`, `listings`, `messages` | `FR-MOD-02` |
-| 39 | **Safety** | `POST` | `/api/v1/appeals` | `PUBLIC + TURNSTILE` | `ban_appeals` | `FR-MOD-02` |
+| 39 | **Safety** | `POST` | `/api/v1/appeals` | `PUBLIC + TURNSTILE` | `ban_appeals`, Redis (`otp`) | `FR-MOD-02` |
+| 39b | **Safety** | `POST` | `/api/v1/appeals/upload-urls` | `PUBLIC + TURNSTILE` | Cloudflare R2 (`appeals/`), Redis | `FR-MOD-02` |
 | 40 | **Admin** | `GET` | `/api/v1/admin/kyc-queue` | `AUTH: COMPLIANCE+` | `identity_verifications`, `admin_audit_logs` | `PERM-03` |
 | 41 | **Admin** | `POST` | `/api/v1/admin/kyc/:id/decision` | `AUTH: COMPLIANCE+` | `identity_verifications`, `users`, `admin_audit_logs` | `FR-KYC-03` |
 | 42 | **Admin** | `GET` | `/api/v1/admin/reports` | `AUTH: MODERATOR+` | `reports` | `FR-MOD-02` |
@@ -184,6 +188,10 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
 | 46 | **Admin** | `POST` | `/api/v1/admin/users/:id/ban` | `AUTH: ADMIN_LEAD + 2FA`| `users`, `listings`, `admin_audit_logs`, Redis | `PERM-05` |
 | 47 | **Admin** | `POST` | `/api/v1/admin/warrant-export` | `AUTH: ADMIN_LEAD + 2FA`| `users`, `identity_verifications`, `admin_audit_logs` | `PERM-06` |
 | 48 | **Admin** | `GET` | `/api/v1/admin/queue-health` | `AUTH: ADMIN_LEAD` | Redis (BullMQ) | `Arch 5.6` |
+| 48b | **Admin** | `POST` | `/api/v1/admin/2fa/enroll` | `AUTH: MODERATOR+` | `admin_2fa_secrets`, `admin_audit_logs` | `Arch 5.7`, `D-04` |
+| 48c | **Admin** | `POST` | `/api/v1/admin/2fa/confirm` | `AUTH: MODERATOR+` | `admin_2fa_secrets`, `admin_audit_logs` | `Arch 5.7`, `D-04` |
+| 48d | **Admin** | `POST` | `/api/v1/admin/listings/:id/moderation-decision` | `AUTH: MODERATOR+` | `listings`, `admin_audit_logs` | `FR-LST-03` |
+| 48e | **Admin** | `PATCH` | `/api/v1/admin/categories/:id` | `AUTH: ADMIN_LEAD` | `categories`, `admin_audit_logs` | `FR-CAT-02` |
 
 ---
 
@@ -205,7 +213,7 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
 ```
 * **Validation:**
   * `phoneNumber`: Required, string matching `^\+8801[3-9]\d{8}$`.
-  * `intent`: Enum `'LOGIN_OR_REGISTER' | 'PHONE_MIGRATION'`.
+  * `intent`: Enum `'LOGIN_OR_REGISTER' | 'PHONE_MIGRATION' | 'APPEAL'`.
 
 #### Response (`200 OK`)
 ```json
@@ -520,6 +528,14 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
   }
 }
 ```
+
+---
+
+### 4.5 In-App Notifications (`PRD §6`, Decision D-05)
+* **Endpoints:**
+  * `GET /api/v1/notifications` (`AUTH: USER`, query: `unreadOnly`, `cursor`, `limit`) — returns paginated notifications plus `meta.unreadCount`.
+  * `PATCH /api/v1/notifications/:id/read` (`AUTH: USER`) — marks a single notification read and returns `{ _id, readAt, unreadCount }`.
+  * `POST /api/v1/notifications/read-all` (`AUTH: USER`) — marks all unread notifications read and returns `{ markedReadCount, unreadCount: 0 }`.
 
 ---
 
@@ -1657,13 +1673,24 @@ All authenticated endpoints rely on **HttpOnly, Secure, `SameSite=Lax` Cookies**
 ---
 
 ### 12.2 Submit Ban or Suspension Appeal (`FR-MOD-02`)
-* **Endpoint:** `POST /api/v1/appeals`
-* **Auth Required:** `PUBLIC + TURNSTILE` (Accessible to suspended/banned users via signed ban token or phone OTP verification)
+* **Endpoints:**
+  * `POST /api/v1/appeals/upload-urls` (`PUBLIC + TURNSTILE`, requires `{ phoneNumber, otpCode, mimeTypes }` with `intent: 'APPEAL'` OTP proof) — generates 5-minute presigned PUT URLs in the private bucket under `appeals/{userId}/`.
+  * `POST /api/v1/appeals` (`PUBLIC + TURNSTILE`, verifies phone ownership via `{ phoneNumber, otpCode }` instead of trusting a client-supplied `userId`)
 
-#### Request Body
+#### Upload URLs Request Body (`POST /api/v1/appeals/upload-urls`)
 ```json
 {
-  "userId": "6735e0a01234567890user88",
+  "phoneNumber": "+8801711223344",
+  "otpCode": "123456",
+  "mimeTypes": ["image/webp"]
+}
+```
+
+#### Submit Appeal Request Body (`POST /api/v1/appeals`)
+```json
+{
+  "phoneNumber": "+8801711223344",
+  "otpCode": "123456",
   "appealReason": "My phone was stolen last week and someone else posted that ad. I have attached my GD copy.",
   "contactEmailOrPhone": "+8801711223344",
   "evidenceKeys": [

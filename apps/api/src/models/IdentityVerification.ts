@@ -37,6 +37,15 @@ export interface IIdentityVerification extends Document {
   updatedAt: Date;
 }
 
+const StorageKeysSchema = new Schema(
+  {
+    frontKey: { type: String, required: true },
+    backKey: { type: String, required: true },
+    selfieKey: { type: String, required: true }
+  },
+  { _id: false }
+);
+
 const IdentityVerificationSchema = new Schema<IIdentityVerification>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -56,9 +65,9 @@ const IdentityVerificationSchema = new Schema<IIdentityVerification>(
       default: null
     },
     storageKeys: {
-      frontKey: { type: String, required: true, select: false },
-      backKey: { type: String, required: true, select: false },
-      selfieKey: { type: String, required: true, select: false }
+      type: StorageKeysSchema,
+      required: true,
+      select: false
     },
     porichoyRefId: { type: String, default: null, select: false },
     porichoyResponse: { type: Schema.Types.Mixed, default: null, select: false },

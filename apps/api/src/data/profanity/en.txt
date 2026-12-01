@@ -1,0 +1,18 @@
+# Word-boundary English profanity dictionary (case-insensitive)
+asshole
+bastard
+bitch
+bullshit
+cock
+cunt
+dick
+dickhead
+fuck
+fucker
+fucking
+motherfucker
+pussy
+shit
+slut
+whore
+wanker

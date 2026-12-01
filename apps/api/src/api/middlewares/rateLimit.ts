@@ -4,6 +4,7 @@ import net from 'node:net';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 import { getRedis } from '../../config/redis.js';
+import { rateLimitBlocksTotal } from '../../observability/metrics.js';
 import { AppError } from '../../utils/AppError.js';
 
 export interface RateLimitDimension {
@@ -123,6 +124,8 @@ export async function checkSlidingWindows(
   for (const dim of dimensions) {
     const result = await evaluateSingleDimension(dim);
     if (!result.allowed) {
+      const dimensionName = dim.key.split(':')[1] ?? 'general';
+      rateLimitBlocksTotal.inc({ dimension: dimensionName });
       return result;
     }
     if (!strictest || result.remaining < strictest.remaining) {

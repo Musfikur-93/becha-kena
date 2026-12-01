@@ -72,6 +72,7 @@ const envSchema = z.object({
   SEARCH_PROVIDER: z.enum(['local', 'atlas']).default('local'),
   MIN_BUILD_ANDROID: z.coerce.number().int().min(1).default(100),
   MIN_BUILD_IOS: z.coerce.number().int().min(1).default(100),
+  METRICS_TOKEN: z.string().min(8).default('dev-internal-metrics-token'),
 
   SEED_MODERATOR_PHONE: z.string().default('+8801700000001'),
   SEED_COMPLIANCE_PHONE: z.string().default('+8801700000002'),

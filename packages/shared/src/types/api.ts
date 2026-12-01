@@ -17,6 +17,7 @@ export interface ApiErrorDetail {
   field?: string;
   code: string;
   message: string;
+  remainingAttempts?: number;
 }
 
 export interface ApiErrorResponse {

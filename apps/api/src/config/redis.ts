@@ -50,7 +50,10 @@ export function createBullMqConnection(): Redis {
 }
 
 export async function getRedisStatus(): Promise<'up' | 'down'> {
-  if (!primaryClient || primaryClient.status !== 'ready') {
+  if (!primaryClient) {
+    return 'down';
+  }
+  if (typeof primaryClient.status === 'string' && primaryClient.status !== 'ready') {
     return 'down';
   }
   try {

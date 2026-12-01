@@ -98,6 +98,7 @@ The Becha-Kena platform uses **12 core collections** inside MongoDB Atlas, desig
 * `reviewNote`: `String` (Nullable).
 * `submittedAt`: `Date`.
 * `verifiedAt`: `Date` (Nullable).
+* `supersededAt`: `Date` (Nullable, stamped when a `MINOR_GUARDIAN` record is detached after `ADULT_SELF` upgrade).
 * `createdAt`, `updatedAt`: `Date`.
 
 ### 2.3 `categories`
@@ -145,6 +146,9 @@ The Becha-Kena platform uses **12 core collections** inside MongoDB Atlas, desig
 * `soldToBuyerId`: `ObjectId` (Ref: `users`, Nullable).
 * `soldAt`: `Date` (Nullable).
 * `dealConfirmedByBuyer`: `Boolean` (Default `false`).
+* `pendingRevision`: `Mixed` (Nullable; holds major edit fields while `status === 'under_review'`).
+* `moderationEscalatedAt`: `Date` (Nullable; set when re-moderation escalates to human staff queue).
+* `expiryWarnedAt`: `Date` (Nullable; set when Day-27 expiry warning notification is sent).
 * `expiresAt`: `Date` (Auto-computed as `createdAt + 30 days`).
 * `deletedAt`: `Date` (Nullable, soft-delete timestamp).
 * `__v`: `Number` (Mongoose version key; used for optimistic concurrency control during offer acceptance).
@@ -152,7 +156,8 @@ The Becha-Kena platform uses **12 core collections** inside MongoDB Atlas, desig
 
 ### 2.5 `listing_images`
 * `_id`: `ObjectId`.
-* `listingId`: `ObjectId` (Ref: `listings`).
+* `listingId`: `ObjectId` (Ref: `listings`, Nullable until attached to a published listing).
+* `uploadedBy`: `ObjectId` (Ref: `users`, Required; enforces uploader ownership).
 * `r2Key`: `String` (Cloudflare R2 public bucket path e.g., `listings/6735e0a0/image_01.webp`).
 * `cdnUrl`: `String` (Public Cloudflare CDN URL).
 * `sortOrder`: `Number` (`0-9`).

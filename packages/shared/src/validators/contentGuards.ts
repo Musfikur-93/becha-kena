@@ -26,8 +26,9 @@ export function containsPhoneNumber(text: string): boolean {
     (w) => SPOKEN_DIGITS[w] ?? w
   );
 
-  // Match (+88)?01[3-9] followed by 8 digits with optional separators between digits
-  const disguisedBdPhone = /(?:\+?8[\s._-]*8[\s._-]*)?0[\s._-]*1[\s._-]*[3-9](?:[\s._-]*\d){8}\b/;
+  // Match (+88)?01[3-9] followed by 8 digits with bounded optional separators between digits
+  const disguisedBdPhone =
+    /(?:\+?8[\s._-]{0,3}8[\s._-]{0,3})?0[\s._-]{0,3}1[\s._-]{0,3}[3-9](?:[\s._-]{0,3}\d){8}\b/;
   if (disguisedBdPhone.test(normalized)) {
     return true;
   }
@@ -39,15 +40,15 @@ export function containsPhoneNumber(text: string): boolean {
 
 const URL_PATTERNS: RegExp[] = [
   // Standard schemes or www
-  /\b(?:https?:\/\/|www\.)\S+/i,
+  /\b(?:https?:\/\/|www\.)\S{1,2048}/i,
   // Common messaging/shortener domains
   /\b(?:wa\.me|t\.me|bit\.ly|tinyurl\.com|fb\.com|facebook\.com|m\.me|youtu\.be|instagram\.com|telegram\.me)\b/i,
   // Standard domain with TLD (e.g. example.com, shop.com.bd, test.xyz)
   /\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|bd|xyz|io|me|co|info|biz|shop|store|online|site|app|ly)\b/i,
-  // Obfuscated [dot] / (dot) / " dot " followed by a known TLD
-  /\b[a-z0-9-]+\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\s+dot\s+)\s*(?:com|net|org|bd|xyz|io|me|co|ly|info|biz|shop)\b/i,
+  // Obfuscated [dot] / (dot) / " dot " followed by a known TLD (bounded label + non-backtracking boundary)
+  /(?:^|[^a-z0-9-])[a-z0-9-]{1,63}(?![a-z0-9-])\s{0,5}(?:\[\s{0,3}dot\s{0,3}\]|\(\s{0,3}dot\s{0,3}\)|\s{1,5}dot\s{1,5})\s{0,5}(?:com|net|org|bd|xyz|io|me|co|ly|info|biz|shop)\b/i,
   // Obfuscated space around period before a known TLD: "example . com"
-  /\b[a-z0-9-]+\s+\.\s+(?:com|net|org|bd|xyz|io|me|co|ly)\b/i
+  /(?:^|[^a-z0-9-])[a-z0-9-]{1,63}(?![a-z0-9-])\s{1,5}\.\s{1,5}(?:com|net|org|bd|xyz|io|me|co|ly)\b/i
 ];
 
 /**

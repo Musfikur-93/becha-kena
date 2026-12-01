@@ -53,7 +53,30 @@ export function globalErrorHandler(
     return;
   }
 
-  // 3. Mongoose CastError (invalid ObjectId etc. -> 400)
+  // 3. Multer File Upload Errors -> 400 INVALID_IMAGE_FORMAT
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: string }).name === 'MulterError'
+  ) {
+    const multerCode = (err as { code?: string }).code;
+    res.status(400).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.INVALID_IMAGE_FORMAT,
+        message:
+          multerCode === 'LIMIT_FILE_SIZE'
+            ? 'Uploaded file exceeds the maximum allowed upload size.'
+            : 'Invalid multipart file upload.',
+        requestId,
+        timestamp
+      }
+    });
+    return;
+  }
+
+  // 4. Mongoose CastError (invalid ObjectId etc. -> 400)
   if (err instanceof mongoose.Error.CastError) {
     res.status(400).json({
       success: false,
